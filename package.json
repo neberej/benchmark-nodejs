@@ -1,0 +1,8 @@
+
+{
+  "name": "benchmarking nodejs",
+  "version": "1.0.0",
+  "description": "single vs worker vs child vs bun",
+  "main": "single-thread.js",
+  "type": "module"
+}
