@@ -2,12 +2,10 @@ import os from 'node:os';
 import { fork } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 
-import {
-  validateWorkload
-} from './workload.js';
+import { validateWorkload } from './workload.js';
+import { createProfiler } from './profiler.js';
 
 const THREADS = os.cpus().length;
-
 const workloadType = process.argv[2];
 
 validateWorkload(workloadType);
@@ -16,38 +14,45 @@ function runChild(workloadType) {
   return new Promise((resolve, reject) => {
     const child = fork('./child-task.js');
 
-    child.once('message', result => {
+    child.once('message', (result) => {
       resolve(result);
       child.kill();
     });
 
     child.once('error', reject);
 
-    child.send({
-      workloadType
-    });
+    child.send({ workloadType });
   });
 }
 
-async function main() {
-  const start = performance.now();
+// ---- warmup ----
+await Promise.all(
+  Array.from({ length: THREADS }, () =>
+    runChild(workloadType)
+  )
+);
 
-  await Promise.all(
-    Array.from(
-      { length: THREADS },
-      () => runChild(workloadType)
-    )
-  );
+// ---- profiling ----
+const profiler = createProfiler('child-process');
+profiler.start();
 
-  const elapsedSeconds =
-    (performance.now() - start) / 1000;
+const start = performance.now();
 
-  console.log({
-    strategy: 'child-process',
-    workload: workloadType,
-    threads: THREADS,
-    elapsedSeconds: elapsedSeconds.toFixed(2)
-  });
-}
+await Promise.all(
+  Array.from({ length: THREADS }, () =>
+    runChild(workloadType)
+  )
+);
 
-main().catch(console.error);
+const elapsedSeconds =
+  (performance.now() - start) / 1000;
+
+const metrics = profiler.stop();
+
+console.log({
+  strategy: 'child-process',
+  workload: workloadType,
+  threads: THREADS,
+  elapsedSeconds: elapsedSeconds.toFixed(2),
+  ...metrics
+});

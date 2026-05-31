@@ -6,8 +6,9 @@ import {
   validateWorkload
 } from './workload.js';
 
-const THREADS = os.cpus().length;
+import { createProfiler } from './profiler.js';
 
+const THREADS = os.cpus().length;
 const workloadType = process.argv[2];
 
 validateWorkload(workloadType);
@@ -18,38 +19,48 @@ function runWorker(workloadType) {
       new URL('./worker-task.js', import.meta.url)
     );
 
-    worker.once('message', result => {
-      resolve(result);
+    worker.once('message', (r) => {
+      resolve(r);
       worker.terminate();
     });
 
     worker.once('error', reject);
 
-    worker.postMessage({
-      workloadType
-    });
+    worker.postMessage({ workloadType });
   });
 }
 
-async function main() {
-  const start = performance.now();
+// ---------------- warmup ----------------
+await Promise.all(
+  Array.from({ length: THREADS }, () =>
+    runWorker(workloadType)
+  )
+);
 
-  await Promise.all(
-    Array.from(
-      { length: THREADS },
-      () => runWorker(workloadType)
-    )
-  );
+// ---------------- profiling ----------------
+const profiler = createProfiler(
+  'worker-thread'
+);
 
-  const elapsedSeconds =
-    (performance.now() - start) / 1000;
+profiler.start();
 
-  console.log({
-    strategy: 'worker-thread',
-    workload: workloadType,
-    threads: THREADS,
-    elapsedSeconds: elapsedSeconds.toFixed(2)
-  });
-}
+const start = performance.now();
 
-main().catch(console.error);
+await Promise.all(
+  Array.from({ length: THREADS }, () =>
+    runWorker(workloadType)
+  )
+);
+
+const elapsedSeconds =
+  (performance.now() - start) / 1000;
+
+const metrics = profiler.stop();
+
+console.log({
+  strategy: 'worker-thread',
+  workload: workloadType,
+  threads: THREADS,
+  elapsedSeconds: elapsedSeconds.toFixed(2),
+  ...metrics
+});

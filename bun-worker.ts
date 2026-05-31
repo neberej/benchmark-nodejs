@@ -1,9 +1,13 @@
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
-import { validateWorkload } from './workload.js';
+
+import {
+  validateWorkload
+} from './workload.js';
+
+import { createProfiler } from './profiler.js';
 
 const THREADS = os.cpus().length;
-
 const workloadType = process.argv[2];
 
 validateWorkload(workloadType);
@@ -25,6 +29,17 @@ function runWorker(workloadType: string) {
   });
 }
 
+// ---- warmup ----
+await Promise.all(
+  Array.from({ length: THREADS }, () =>
+    runWorker(workloadType)
+  )
+);
+
+// ---- profiling ----
+const profiler = createProfiler('bun-worker');
+profiler.start();
+
 const start = performance.now();
 
 await Promise.all(
@@ -36,9 +51,12 @@ await Promise.all(
 const elapsedSeconds =
   (performance.now() - start) / 1000;
 
+const metrics = profiler.stop();
+
 console.log({
   strategy: 'bun-worker',
   workload: workloadType,
   threads: THREADS,
-  elapsedSeconds: elapsedSeconds.toFixed(2)
+  elapsedSeconds: elapsedSeconds.toFixed(2),
+  ...metrics
 });
