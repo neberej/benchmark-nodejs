@@ -1,14 +1,14 @@
-import {
-  runWorkload,
-  validateWorkload
-} from './workload.js';
+import { runWorkload, validateWorkload } from './workload.js';
 
 self.onmessage = (event: MessageEvent<{ workloadType: string }>) => {
   const { workloadType } = event.data;
-
   validateWorkload(workloadType);
-
+  
   const result = runWorkload(workloadType);
-
-  self.postMessage(result);
+  
+  if (result instanceof ArrayBuffer) {
+    self.postMessage(result, [result]);
+  } else {
+    self.postMessage(result);
+  }
 };
